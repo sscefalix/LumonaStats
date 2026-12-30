@@ -1,0 +1,12 @@
+name: LumonaStats
+version: '${version}'
+main: lumona.world.stats.paper.LumonaStatsPaperPlugin
+api-version: '26.3'
+load: POSTWORLD
+
+dependencies:
+  server:
+    LumonaEngine:
+      load: BEFORE
+      required: true
+      join-classpath: true
