@@ -127,7 +127,7 @@ r.publish("velocity:request/stats/online", json.dumps({
 
 ## Команды и права
 
-Корневая команда: `/lumonastats` (алиасы `/lstats`, `/lumorpcstats`). Право администратора: `lumonastats.admin`. Игроки с правом `lumonastats.exclude` не учитываются сборщиком.
+Корневая команда: `/lumonastats` (алиасы `/lstats`, `/lumorpcstats`). Право администратора: `lumonastats.admin`. Игроки учитываются независимо от прав (исключение по правам не поддерживается).
 
 | Команда | Назначение |
 |---|---|

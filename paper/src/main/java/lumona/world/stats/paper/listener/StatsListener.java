@@ -25,8 +25,6 @@ import org.bukkit.event.player.PlayerStatisticIncrementEvent;
  */
 public final class StatsListener extends LumonaListener {
 
-    public static final String EXCLUDE_PERMISSION = "lumonastats.exclude";
-
     private final LumonaStatsPaperPlugin statsPlugin;
 
     public StatsListener(final LumonaStatsPaperPlugin plugin) {
@@ -44,9 +42,6 @@ public final class StatsListener extends LumonaListener {
             return;
         }
         final Player player = event.getPlayer();
-        if (isExcluded(player)) {
-            return;
-        }
         final StatsCollectionService service = service();
         if (!service.isAvailable()) {
             return;
@@ -64,9 +59,6 @@ public final class StatsListener extends LumonaListener {
             return;
         }
         final Player player = event.getPlayer();
-        if (isExcluded(player)) {
-            return;
-        }
         final StatsCollectionService service = service();
         if (!service.isAvailable()) {
             return;
@@ -88,14 +80,12 @@ public final class StatsListener extends LumonaListener {
             return;
         }
         final Player victim = event.getEntity();
-        if (settings.deaths() && !isExcluded(victim)) {
+        if (settings.deaths()) {
             service.addCounter(victim.getUniqueId(), victim.getName(), CounterType.DEATHS, 1L);
         }
         if (settings.kills()) {
             final Player killer = victim.getKiller();
-            if (killer != null
-                && !killer.getUniqueId().equals(victim.getUniqueId())
-                && !isExcluded(killer)) {
+            if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())) {
                 service.addCounter(killer.getUniqueId(), killer.getName(), CounterType.PLAYER_KILLS, 1L);
             }
         }
@@ -115,7 +105,7 @@ public final class StatsListener extends LumonaListener {
             return;
         }
         final Player killer = victim.getKiller();
-        if (killer == null || isExcluded(killer)) {
+        if (killer == null) {
             return;
         }
         if (settings.ignoresEntity(victim.getType().name())) {
@@ -146,9 +136,6 @@ public final class StatsListener extends LumonaListener {
             return;
         }
         final Player player = event.getPlayer();
-        if (isExcluded(player)) {
-            return;
-        }
         final StatsCollectionService service = service();
         if (!service.isAvailable()) {
             return;
@@ -163,9 +150,6 @@ public final class StatsListener extends LumonaListener {
             return;
         }
         final Player player = event.getPlayer();
-        if (isExcluded(player)) {
-            return;
-        }
         final Advancement advancement = event.getAdvancement();
         if (advancement == null || advancement.getDisplay() == null) {
             return;
@@ -192,9 +176,5 @@ public final class StatsListener extends LumonaListener {
 
     private StatsCollectionService service() {
         return statsPlugin.service();
-    }
-
-    private static boolean isExcluded(final Player player) {
-        return player.hasPermission(EXCLUDE_PERMISSION);
     }
 }
