@@ -14,7 +14,7 @@
     <artifactId>lumonastats-velocity</artifactId>
     <packaging>jar</packaging>
 
-    <name>LumonaStats Velocity</name>
+    <name>LumonaStatsVelocity</name>
     <description>Velocity-модуль LumonaStats: онлайн, сессии, статистика и RPC</description>
 
     <repositories>
@@ -71,7 +71,7 @@
     </dependencies>
 
     <build>
-        <finalName>LumonaStats-velocity-${project.version}</finalName>
+        <finalName>LumonaStatsVelocity-${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

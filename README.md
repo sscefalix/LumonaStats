@@ -5,8 +5,8 @@ RPC-плагин статистики Lumona SMP: Paper-сборщик игро�
 Состоит из трёх Maven-модулей:
 
 - `common` — общие модели (`PlayerStats`, `OnlinePlayerInfo`, `ServerOnlineInfo`, `LeaderboardEntry`) и enum метрик `StatsMetric`.
-- `paper` — плагин для Paper/Leaf (`LumonaStats`), собирает игровые счётчики и пишет инкременты в PostgreSQL.
-- `velocity` — плагин для Velocity (`LumonaStats`), ведёт сетевые сессии/время/дни/серии, отдаёт онлайн и RPC-эндпоинты.
+- `paper` — плагин для Paper/Leaf `LumonaStats`, собирает игровые счётчики и пишет инкременты в PostgreSQL.
+- `velocity` — плагин для Velocity `LumonaStatsVelocity` (namespace `lumonastats`), ведёт сетевые сессии/время/дни/серии, отдаёт онлайн и RPC-эндпоинты.
 
 Полное ТЗ: `C:\Lumora\web2\docs\LUMONA_STATS_RPC_SPEC.md`.
 
@@ -27,15 +27,15 @@ mvn clean verify
 
 Артефакты:
 
-- `paper/target/LumonaStats-paper-1.0.0.jar`
-- `velocity/target/LumonaStats-velocity-1.0.0.jar`
+- `paper/target/LumonaStats-1.0.0.jar`
+- `velocity/target/LumonaStatsVelocity-1.0.0.jar`
 
 Классы `common` включаются в оба jar; API движков и Paper/Velocity API имеют scope `provided`.
 
 ## Установка
 
 1. Установите и настройте ядра `LumonaEngine` (Paper) и `LumonaEngineVelocity` (Velocity) на одну PostgreSQL-базу.
-2. Положите `LumonaStats-paper-1.0.0.jar` в `plugins/` каждого Paper-сервера, `LumonaStats-velocity-1.0.0.jar` — в `plugins/` Velocity.
+2. Положите `LumonaStats-1.0.0.jar` в `plugins/` каждого Paper-сервера, `LumonaStatsVelocity-1.0.0.jar` — в `plugins/` Velocity.
 3. Настройте `config.yml` модулей (генерируются при первом запуске):
 
 Paper (`plugins/LumonaStats/config.yml`):
@@ -62,7 +62,7 @@ storage:
   flush-interval-seconds: 30
 ```
 
-Velocity (`plugins/LumonaStats/config.yml`):
+Velocity (`plugins/lumonastatsvelocity/config.yml`):
 
 ```yaml
 proxy-name: velocity
@@ -87,7 +87,7 @@ afk:
 
 ## RPC
 
-Namespace: `LumonaStats` (`lumonastats`), сервер: `velocity` → каналы `velocity:lumonastats:request/...`.
+Namespace: `lumonastats` (у `LumonaStats` и `LumonaStatsVelocity` общий), сервер: `velocity` → каналы `velocity:lumonastats:request/...`.
 
 | Канал | Запрос → ответ | Назначение |
 |---|---|---|

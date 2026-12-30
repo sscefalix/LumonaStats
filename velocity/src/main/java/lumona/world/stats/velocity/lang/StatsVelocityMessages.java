@@ -32,7 +32,7 @@ public final class StatsVelocityMessages extends Lang {
     @Override
     protected void defineDefaults() {
         define("no-perm", "&cНедостаточно прав: &f{permission}", "Нет прав ({permission})");
-        define("reloaded", "&aРесурсы LumonaStats перезагружены: &f{count}&a.", "Результат /lumonastats reload ({count})");
+        define("reloaded", "&aРесурсы LumonaStatsVelocity перезагружены: &f{count}&a.", "Результат /lumonastats reload ({count})");
         define("storage-disabled", "&cPostgreSQL недоступен — операция невозможна.", "SQL-хранилище выключено или недоступно");
         define("invalid-query", "&cНекорректный запрос игрока: &f{player}", "Неверный ник/UUID ({player})");
 

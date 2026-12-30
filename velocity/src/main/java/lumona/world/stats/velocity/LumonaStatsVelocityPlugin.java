@@ -33,8 +33,8 @@ import java.util.concurrent.TimeoutException;
  * чтение статистики и лидербордов из PostgreSQL, RPC-сервер в Redis.
  */
 @Plugin(
-    id = "lumonastats",
-    name = "LumonaStats",
+    id = "lumonastatsvelocity",
+    name = "LumonaStatsVelocity",
     version = "1.0.0",
     description = "Статистика игроков Lumona: онлайн, сессии, лидерборды и RPC",
     authors = {"Lumona"},
@@ -66,6 +66,19 @@ public final class LumonaStatsVelocityPlugin extends LumonaEngine<LumonaStatsVel
     @Override
     public LumonaStatsVelocityPlugin self() {
         return this;
+    }
+
+    /**
+     * Пространство имён общих таблиц PostgreSQL и RPC-каналов остаётся
+     * {@code lumonastats} — тем же, что у Paper-плагина {@code LumonaStats},
+     * чтобы оба модуля работали с таблицами {@code lumonastats_*} и сайт
+     * обращался к каналам {@code velocity:lumonastats:request/*}.
+     *
+     * @return фиксированный namespace {@code lumonastats}
+     */
+    @Override
+    public String namespace() {
+        return "lumonastats";
     }
 
     @Override
