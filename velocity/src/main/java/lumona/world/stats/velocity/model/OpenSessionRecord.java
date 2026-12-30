@@ -7,6 +7,7 @@ public record OpenSessionRecord(
     long id,
     String uuid,
     long joinedAt,
-    long heartbeat
+    long heartbeat,
+    long durationSeconds
 ) {
 }

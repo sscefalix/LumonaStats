@@ -94,7 +94,8 @@ public final class StatsService {
             final OpenSession live = liveSession.get();
             online = true;
             final long elapsedSeconds = Math.max(0L, nowMs - live.joinedAt()) / 1000L;
-            playtime = record.playtimeSeconds() + elapsedSeconds;
+            final long creditedSeconds = Math.max(0L, live.creditedSeconds());
+            playtime = record.playtimeSeconds() + Math.max(0L, elapsedSeconds - creditedSeconds);
             if (live.server() != null && !live.server().isEmpty()) {
                 server = live.server();
             }

@@ -166,7 +166,12 @@ public final class SessionService implements SessionLookup {
             if (state.lastSavedHeartbeat == 0L || now - state.lastSavedHeartbeat >= saveIntervalMillis) {
                 state.lastSavedHeartbeat = now;
                 enqueue(state.uuid, "сохранить heartbeat игрока " + state.player,
-                    () -> store.saveHeartbeat(state.uuid, state.sessionId, now));
+                    () -> persistProgress(state, now))
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            state.lastSavedHeartbeat = 0L;
+                        }
+                    });
             }
         }
     }
@@ -189,7 +194,7 @@ public final class SessionService implements SessionLookup {
             state.heartbeat = now;
             state.lastSavedHeartbeat = now;
             steps.add(enqueue(state.uuid, "сохранить heartbeat игрока " + state.player,
-                () -> store.saveHeartbeat(state.uuid, state.sessionId, now)));
+                () -> persistProgress(state, now)));
         }
         return CompletableFuture.allOf(steps.toArray(CompletableFuture[]::new))
             .thenApply(ignored -> steps.size());
@@ -237,7 +242,10 @@ public final class SessionService implements SessionLookup {
                     for (final OpenSessionRecord session : openSessions) {
                         final long leftAt = SessionMath.crashLeftAt(session.joinedAt(), session.heartbeat());
                         final long duration = SessionMath.durationSeconds(session.joinedAt(), leftAt);
-                        futures.add(store.closeCrashedSession(session.id(), session.uuid(), leftAt, duration, now));
+                        final long credited = Math.min(duration, Math.max(0L, session.durationSeconds()));
+                        final long playtimeDelta = Math.max(0L, duration - credited);
+                        futures.add(store.closeCrashedSession(
+                            session.id(), session.uuid(), leftAt, duration, playtimeDelta, now));
                     }
                     return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
                         int recovered = 0;
@@ -290,7 +298,8 @@ public final class SessionService implements SessionLookup {
             return Optional.empty();
         }
         return Optional.of(new OpenSession(
-            state.uuid, state.player, state.server, state.sessionId, state.joinedAt, state.heartbeat));
+            state.uuid, state.player, state.server, state.sessionId,
+            state.joinedAt, state.heartbeat, state.creditedSeconds));
     }
 
     @Override
@@ -306,6 +315,7 @@ public final class SessionService implements SessionLookup {
         state.joinedAt = now;
         state.heartbeat = now;
         state.lastSavedHeartbeat = now;
+        state.creditedSeconds = 0L;
         state.day = DayState.EMPTY;
         state.dayDirty = false;
     }
@@ -339,10 +349,35 @@ public final class SessionService implements SessionLookup {
         }
         final long duration = SessionMath.durationSeconds(state.joinedAt, leftAt);
         final String server = state.server;
-        final CompletableFuture<Void> step = enqueue(state.uuid, "закрыть сессию игрока " + state.player,
-            () -> store.closeSession(new SessionClose(state.uuid, state.sessionId, leftAt, duration, reason)));
+        final CompletableFuture<Void> step = enqueue(state.uuid, "закрыть сессию игрока " + state.player, () -> {
+            final long credited = Math.min(duration, Math.max(0L, state.creditedSeconds));
+            final long finalDuration = Math.max(duration, credited);
+            final long playtimeDelta = finalDuration - credited;
+            final SessionClose close = new SessionClose(
+                state.uuid, state.sessionId, leftAt, finalDuration, playtimeDelta, reason);
+            return store.closeSession(close)
+                .thenRun(() -> state.creditedSeconds = Math.max(state.creditedSeconds, finalDuration));
+        });
         events.publishLeave(state.uuid, state.player, server, leftAt, duration);
         return step;
+    }
+
+    /**
+     * Сохраняет heartbeat и начисляет в БД время, прошедшее с прошлого начисления.
+     * Вызывается только внутри очереди записей игрока, поэтому creditedSeconds
+     * меняется последовательно и время не задваивается при ошибке/повторе.
+     */
+    private CompletableFuture<Void> persistProgress(final SessionState state, final long now) {
+        final long elapsed = SessionMath.durationSeconds(state.joinedAt, now);
+        final long credited = Math.max(0L, state.creditedSeconds);
+        final long duration = Math.max(elapsed, credited);
+        final long delta = Math.max(0L, duration - credited);
+        return store.saveHeartbeat(state.uuid, state.sessionId, now, duration, delta)
+            .thenRun(() -> {
+                if (duration > state.creditedSeconds) {
+                    state.creditedSeconds = duration;
+                }
+            });
     }
 
     /**
@@ -400,6 +435,7 @@ public final class SessionService implements SessionLookup {
         private volatile long joinedAt;
         private volatile long heartbeat;
         private volatile long lastSavedHeartbeat;
+        private volatile long creditedSeconds;
         private volatile DayState day = DayState.EMPTY;
         private volatile boolean initialized;
         private volatile boolean dayDirty;

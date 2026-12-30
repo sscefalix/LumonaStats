@@ -154,13 +154,47 @@ final class SessionServiceTest {
         assertEquals(start + 30_000L, player.heartbeat());
         assertEquals(start + 30_000L, player.lastSeen());
         assertEquals(start + 30_000L, row.heartbeat);
+        assertEquals(30L, row.durationSeconds);
+        assertEquals(30L, player.playtimeSeconds());
+        assertEquals(3L, player.revision());
+    }
+
+    @Test
+    void heartbeatCreditsPlaytimeIncrementallyAndCloseAddsOnlyRemainder() {
+        final FakeStatsStore store = new FakeStatsStore();
+        final AtomicLong clock = new AtomicLong(1_000_000L);
+        final SessionService service = service(store, clock);
+
+        service.recordJoin(PLAYER_ID, "Alex", "main");
+        final FakeStatsStore.SessionRow row = store.openRows().getFirst();
+
+        clock.set(1_010_000L);
+        service.heartbeat();
+        assertEquals(0L, store.player(PLAYER_UUID).playtimeSeconds());
+        assertEquals(0L, row.durationSeconds);
+
+        clock.set(1_031_000L);
+        service.heartbeat();
+        PlayerRecord player = store.player(PLAYER_UUID);
+        assertEquals(31L, player.playtimeSeconds());
+        assertEquals(31L, row.durationSeconds);
+        assertEquals(1_031_000L, row.heartbeat);
         assertEquals(2L, player.revision());
+
+        clock.set(1_035_000L);
+        service.recordLeave(PLAYER_ID);
+        player = store.player(PLAYER_UUID);
+        assertEquals(35L, player.playtimeSeconds());
+        assertEquals(35L, row.durationSeconds);
+        assertEquals(1_035_000L, row.leftAt);
+        assertEquals("quit", row.closeReason);
+        assertEquals(3L, player.revision());
     }
 
     @Test
     void recoverStaleSessionsClosesByHeartbeatAsCrash() {
         final FakeStatsStore store = new FakeStatsStore();
-        store.putPlayer(PlayerBuilder.named(PLAYER_UUID, "Alex").online(true).playtime(100L).revision(5L).build());
+        store.putPlayer(PlayerBuilder.named(PLAYER_UUID, "Alex").online(true).playtime(130L).revision(5L).build());
         store.putPlayer(PlayerBuilder.named("22222222-2222-2222-2222-222222222222", "Bob")
             .online(true).playtime(0L).revision(1L).build());
         final long firstSession = store.startSession(new JoinData(
@@ -168,6 +202,7 @@ final class SessionServiceTest {
         final long secondSession = store.startSession(new JoinData(
             "22222222-2222-2222-2222-222222222222", "Bob", "", 200_000L, 200_000L, DayState.EMPTY)).join();
         store.sessions.get(firstSession).heartbeat = 160_000L;
+        store.sessions.get(firstSession).durationSeconds = 30L;
         store.sessions.get(secondSession).heartbeat = 0L;
 
         final AtomicLong clock = new AtomicLong(500_000L);

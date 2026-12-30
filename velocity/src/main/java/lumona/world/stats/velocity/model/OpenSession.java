@@ -9,6 +9,7 @@ public record OpenSession(
     String server,
     long sessionId,
     long joinedAt,
-    long heartbeat
+    long heartbeat,
+    long creditedSeconds
 ) {
 }

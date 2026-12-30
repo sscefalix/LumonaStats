@@ -46,8 +46,8 @@ public interface StatsStore {
     CompletableFuture<Long> startSession(JoinData data);
 
     /**
-     * Закрывает сессию и прибавляет её длительность к {@code playtime_seconds} игрока
-     * ({@code online=false}, {@code revision++}, изменение).
+     * Закрывает сессию и прибавляет оставшуюся длительность ({@code playtimeDeltaSeconds})
+     * к {@code playtime_seconds} игрока ({@code online=false}, {@code revision++}, изменение).
      */
     CompletableFuture<Void> closeSession(SessionClose close);
 
@@ -57,9 +57,20 @@ public interface StatsStore {
     CompletableFuture<Void> updateServer(String uuid, long sessionId, String server, long at);
 
     /**
-     * Сохраняет heartbeat открытой сессии и игрока (без изменения {@code revision}).
+     * Сохраняет heartbeat открытой сессии и игрока, а также начисляет
+     * {@code playtimeDeltaSeconds} секунд к {@code playtime_seconds} игрока.
+     * Если дельта положительна — увеличивает {@code revision} и пишет изменение.
+     *
+     * @param durationSeconds      суммарная длительность открытой сессии на момент heartbeat
+     * @param playtimeDeltaSeconds сколько секунд добавить к времени игры
      */
-    CompletableFuture<Void> saveHeartbeat(String uuid, long sessionId, long at);
+    CompletableFuture<Void> saveHeartbeat(
+        String uuid,
+        long sessionId,
+        long at,
+        long durationSeconds,
+        long playtimeDeltaSeconds
+    );
 
     /**
      * Применяет новые активные дни/серию игрока ({@code revision++}, изменение).
@@ -72,7 +83,8 @@ public interface StatsStore {
     CompletableFuture<List<OpenSessionRecord>> findOpenSessions();
 
     /**
-     * Закрывает зависшую сессию как {@code crash} и прибавляет длительность игроку.
+     * Закрывает зависшую сессию как {@code crash} и прибавляет оставшуюся
+     * длительность ({@code playtimeDeltaSeconds}) игроку.
      *
      * @return {@code true}, если сессия была открыта и закрыта этим вызовом
      */
@@ -81,6 +93,7 @@ public interface StatsStore {
         String uuid,
         long leftAt,
         long durationSeconds,
+        long playtimeDeltaSeconds,
         long at
     );
 

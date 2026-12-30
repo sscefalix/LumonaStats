@@ -145,14 +145,18 @@ public final class StatsRepository implements StatsStore, Reloadable {
             return CompletableFuture.completedFuture(0L);
         }
         return withSql(current -> current.queryAsync(
-                "SELECT id, joined_at FROM sessions WHERE uuid = ? AND left_at IS NULL ORDER BY id ASC",
-                resultSet -> new OpenRow(resultSet.getLong("id"), resultSet.getLong("joined_at")), data.uuid())
+                "SELECT id, joined_at, duration_seconds FROM sessions WHERE uuid = ? AND left_at IS NULL ORDER BY id ASC",
+                resultSet -> new OpenRow(
+                    resultSet.getLong("id"),
+                    resultSet.getLong("joined_at"),
+                    resultSet.getLong("duration_seconds")), data.uuid())
             .thenCompose(openRows -> {
                 long reconnectSeconds = 0L;
                 CompletableFuture<Void> closeChain = CompletableFuture.completedFuture(null);
                 for (final OpenRow row : openRows) {
                     final long durationSeconds = SessionMath.durationSeconds(row.joinedAt(), data.at());
-                    reconnectSeconds += durationSeconds;
+                    final long alreadyCredited = Math.min(durationSeconds, Math.max(0L, row.durationSeconds()));
+                    reconnectSeconds += Math.max(0L, durationSeconds - alreadyCredited);
                     closeChain = closeChain.thenCompose(ignored -> current.executeAsync(
                         "UPDATE sessions SET left_at = ?, duration_seconds = ?, close_reason = 'reconnect' "
                             + "WHERE id = ? AND left_at IS NULL",
@@ -204,7 +208,7 @@ public final class StatsRepository implements StatsStore, Reloadable {
                     "UPDATE players SET playtime_seconds = playtime_seconds + ?, online = FALSE, last_seen = ?, "
                         + "heartbeat = CASE WHEN heartbeat < ? THEN ? ELSE heartbeat END, revision = revision + 1, "
                         + "updated_at = ? WHERE uuid = ?",
-                    close.durationSeconds(), close.leftAt(), close.leftAt(), close.leftAt(), close.leftAt(),
+                    close.playtimeDeltaSeconds(), close.leftAt(), close.leftAt(), close.leftAt(), close.leftAt(),
                     close.uuid())
                     .thenCompose(affected -> affected > 0
                         ? insertChange(current, close.uuid(), close.leftAt())
@@ -236,16 +240,45 @@ public final class StatsRepository implements StatsStore, Reloadable {
     }
 
     @Override
-    public CompletableFuture<Void> saveHeartbeat(final String uuid, final long sessionId, final long at) {
+    public CompletableFuture<Void> saveHeartbeat(
+        final String uuid,
+        final long sessionId,
+        final long at,
+        final long durationSeconds,
+        final long playtimeDeltaSeconds
+    ) {
         return withSql(current -> {
             final CompletableFuture<Void> sessionUpdate = sessionId > 0L
                 ? current.executeAsync(
-                    "UPDATE sessions SET heartbeat = ? WHERE id = ? AND left_at IS NULL", at, sessionId)
+                    "UPDATE sessions SET heartbeat = ?, duration_seconds = ? "
+                        + "WHERE id = ? AND left_at IS NULL",
+                    at, Math.max(0L, durationSeconds), sessionId)
                     .thenApply(affected -> null)
                 : CompletableFuture.completedFuture(null);
-            return sessionUpdate.thenCompose(ignored -> current.executeAsync(
-                    "UPDATE players SET heartbeat = ?, last_seen = ? WHERE uuid = ?", at, at, uuid))
-                .thenApply(affected -> null);
+            return sessionUpdate.thenCompose(ignored -> {
+                if (playtimeDeltaSeconds <= 0L) {
+                    return current.executeAsync(
+                            "UPDATE players SET heartbeat = ?, last_seen = ? WHERE uuid = ?", at, at, uuid)
+                        .thenApply(affected -> null);
+                }
+                return current.executeAsync(
+                        "UPDATE players SET heartbeat = ?, last_seen = ?, "
+                            + "playtime_seconds = playtime_seconds + ?, revision = revision + 1, "
+                            + "updated_at = ? WHERE uuid = ?",
+                        at, at, playtimeDeltaSeconds, at, uuid)
+                    .thenCompose(affected -> {
+                        if (affected <= 0) {
+                            return CompletableFuture.completedFuture(null);
+                        }
+                        return insertChange(current, uuid, at).handle((applied, error) -> {
+                            if (error != null) {
+                                logger.warn("Время игры записано, но изменение не добавлено (uuid={}): {}",
+                                    uuid, ThrowableUtil.message(error));
+                            }
+                            return null;
+                        });
+                    });
+            });
         }, null);
     }
 
@@ -263,12 +296,14 @@ public final class StatsRepository implements StatsStore, Reloadable {
     @Override
     public CompletableFuture<List<OpenSessionRecord>> findOpenSessions() {
         return withSql(current -> current.queryAsync(
-            "SELECT id, uuid, joined_at, heartbeat FROM sessions WHERE left_at IS NULL ORDER BY id ASC",
+            "SELECT id, uuid, joined_at, heartbeat, duration_seconds FROM sessions "
+                + "WHERE left_at IS NULL ORDER BY id ASC",
             resultSet -> new OpenSessionRecord(
                 resultSet.getLong("id"),
                 resultSet.getString("uuid"),
                 resultSet.getLong("joined_at"),
-                resultSet.getLong("heartbeat"))), List.of());
+                resultSet.getLong("heartbeat"),
+                resultSet.getLong("duration_seconds"))), List.of());
     }
 
     @Override
@@ -277,6 +312,7 @@ public final class StatsRepository implements StatsStore, Reloadable {
         final String uuid,
         final long leftAt,
         final long durationSeconds,
+        final long playtimeDeltaSeconds,
         final long at
     ) {
         return withSql(current -> current.executeAsync(
@@ -291,7 +327,7 @@ public final class StatsRepository implements StatsStore, Reloadable {
                         "UPDATE players SET playtime_seconds = playtime_seconds + ?, online = FALSE, "
                             + "last_seen = CASE WHEN last_seen < ? THEN ? ELSE last_seen END, "
                             + "revision = revision + 1, updated_at = ? WHERE lower(uuid) = lower(?)",
-                        durationSeconds, leftAt, leftAt, at, uuid)
+                        playtimeDeltaSeconds, leftAt, leftAt, at, uuid)
                     .thenCompose(playerAffected -> playerAffected > 0
                         ? insertChange(current, uuid.toLowerCase(Locale.ROOT), at)
                         : CompletableFuture.completedFuture(null))
@@ -430,7 +466,7 @@ public final class StatsRepository implements StatsStore, Reloadable {
             resultSet.getLong("updated_at"));
     }
 
-    private record OpenRow(long id, long joinedAt) {
+    private record OpenRow(long id, long joinedAt, long durationSeconds) {
     }
 
     private record ChangeRow(long seq, String uuid) {

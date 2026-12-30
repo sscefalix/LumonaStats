@@ -185,7 +185,7 @@ public final class FakeStatsStore implements StatsStore {
         final PlayerRecord existing = players.get(uuid);
         if (existing != null) {
             players.put(uuid, PlayerBuilder.from(existing)
-                .playtime(existing.playtimeSeconds() + close.durationSeconds())
+                .playtime(existing.playtimeSeconds() + close.playtimeDeltaSeconds())
                 .online(false)
                 .lastSeen(close.leftAt())
                 .heartbeat(Math.max(existing.heartbeat(), close.leftAt()))
@@ -228,7 +228,13 @@ public final class FakeStatsStore implements StatsStore {
     }
 
     @Override
-    public CompletableFuture<Void> saveHeartbeat(final String uuid, final long sessionId, final long at) {
+    public CompletableFuture<Void> saveHeartbeat(
+        final String uuid,
+        final long sessionId,
+        final long at,
+        final long durationSeconds,
+        final long playtimeDeltaSeconds
+    ) {
         if (!available) {
             return CompletableFuture.completedFuture(null);
         }
@@ -239,13 +245,22 @@ public final class FakeStatsStore implements StatsStore {
         final SessionRow row = sessions.get(sessionId);
         if (sessionId > 0L && row != null && row.leftAt == null && row.uuid.equals(key)) {
             row.heartbeat = at;
+            row.durationSeconds = Math.max(0L, durationSeconds);
         }
         final PlayerRecord existing = players.get(key);
         if (existing != null) {
-            players.put(key, PlayerBuilder.from(existing)
+            final PlayerBuilder builder = PlayerBuilder.from(existing)
                 .heartbeat(at)
-                .lastSeen(at)
-                .build());
+                .lastSeen(at);
+            if (playtimeDeltaSeconds > 0L) {
+                builder.playtime(existing.playtimeSeconds() + playtimeDeltaSeconds)
+                    .revision(existing.revision() + 1L)
+                    .updatedAt(at);
+            }
+            players.put(key, builder.build());
+            if (playtimeDeltaSeconds > 0L) {
+                addChange(key, at);
+            }
         }
         return CompletableFuture.completedFuture(null);
     }
@@ -282,7 +297,8 @@ public final class FakeStatsStore implements StatsStore {
         final List<OpenSessionRecord> open = new ArrayList<>();
         for (final SessionRow row : sessions.values()) {
             if (row.leftAt == null) {
-                open.add(new OpenSessionRecord(row.id, row.uuid, row.joinedAt, row.heartbeat));
+                open.add(new OpenSessionRecord(
+                    row.id, row.uuid, row.joinedAt, row.heartbeat, row.durationSeconds));
             }
         }
         return CompletableFuture.completedFuture(open);
@@ -294,6 +310,7 @@ public final class FakeStatsStore implements StatsStore {
         final String uuid,
         final long leftAt,
         final long durationSeconds,
+        final long playtimeDeltaSeconds,
         final long at
     ) {
         if (!available) {
@@ -313,7 +330,7 @@ public final class FakeStatsStore implements StatsStore {
         final PlayerRecord existing = players.get(key);
         if (existing != null) {
             players.put(key, PlayerBuilder.from(existing)
-                .playtime(existing.playtimeSeconds() + durationSeconds)
+                .playtime(existing.playtimeSeconds() + playtimeDeltaSeconds)
                 .online(false)
                 .lastSeen(Math.max(existing.lastSeen(), leftAt))
                 .revision(existing.revision() + 1L)

@@ -56,13 +56,13 @@ final class StatsServiceTest {
         final FakeSessionLookup sessions = new FakeSessionLookup();
         final long now = 1_000_000L;
         sessions.sessions.put(ALEX_UUID, new OpenSession(
-            ALEX_UUID, "Alex", "lobby", 55L, now - 65_000L, now - 5_000L));
+            ALEX_UUID, "Alex", "lobby", 55L, now - 65_000L, now - 5_000L, 60L));
         final StatsService service = new StatsService(store, sessions, config(), () -> now, logger());
 
         final PlayerStats online = service.playerStats(PlayerQuery.parse("alex").orElseThrow()).join().orElseThrow();
         assertTrue(online.online());
         assertEquals("lobby", online.server());
-        assertEquals(165L, online.playtimeSeconds());
+        assertEquals(105L, online.playtimeSeconds());
         assertEquals(123.5, online.distanceMeters());
         assertEquals(3, online.activeDays());
         assertEquals(2, online.streak());
