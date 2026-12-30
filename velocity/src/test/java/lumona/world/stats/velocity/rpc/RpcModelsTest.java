@@ -20,7 +20,7 @@ final class RpcModelsTest {
 
     @Test
     void channelsMatchContract() {
-        assertEquals("request/online", RedisMessage.channelOf(OnlineRequest.class));
+        assertEquals("request/stats/online", RedisMessage.channelOf(OnlineRequest.class));
         assertEquals("request/stats/player", RedisMessage.channelOf(PlayerStatsRequest.class));
         assertEquals("request/stats/leaderboard", RedisMessage.channelOf(LeaderboardRequest.class));
         assertEquals("request/stats/sync", RedisMessage.channelOf(StatsSyncRequest.class));

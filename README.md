@@ -87,16 +87,18 @@ afk:
 
 ## RPC
 
-Namespace: `lumonastats` (у `LumonaStats` и `LumonaStatsVelocity` общий), сервер: `velocity` → каналы `velocity:lumonastats:request/...`.
+SQL-таблицы используют общий namespace `lumonastats` (`lumonastats_*`). RPC-каналы серверные, без имени плагина: `<servername>:<endpoint>` (при `servername: velocity` — `velocity:request/...`).
 
 | Канал | Запрос → ответ | Назначение |
 |---|---|---|
-| `request/online` | `OnlineRequest` → `OnlineResponse` | Онлайн, скины, серверы |
+| `request/stats/online` | `OnlineRequest` → `OnlineResponse` | Онлайн, скины, серверы |
 | `request/stats/player` | `PlayerStatsRequest(player)` → `PlayerStatsResponse` | Статистика игрока по нику или UUID |
 | `request/stats/leaderboard` | `LeaderboardRequest(metric, limit, offset)` → `LeaderboardResponse` | Топ по метрике |
 | `request/stats/sync` | `StatsSyncRequest(cursor, limit)` → `StatsSyncResponse` | Курсорная синхронизация изменений |
 | `events/session/join` | `SessionJoinEvent` | Вход игрока на прокси |
 | `events/session/leave` | `SessionLeaveEvent` | Выход игрока с прокси |
+
+Полные каналы при `servername: velocity`: `velocity:request/stats/online`, `velocity:request/stats/player`, `velocity:request/stats/leaderboard`, `velocity:request/stats/sync`, `velocity:events/session/join`, `velocity:events/session/leave`.
 
 Метрики `request/stats/leaderboard`: `playtime`, `player_kills`, `mob_kills`, `deaths`, `blocks_mined`, `blocks_placed`, `distance`, `active_days`, `streak`, `advancements`.
 
@@ -104,12 +106,23 @@ Namespace: `lumonastats` (у `LumonaStats` и `LumonaStatsVelocity` общий),
 
 Ошибки RPC возвращаются в поле `error` кодом: `INVALID_REQUEST`, `UNKNOWN_METRIC`, `STORAGE_DISABLED`, `INTERNAL_ERROR`.
 
-Пример Python (`LumonaRPC`):
+Пример сырого RPC-запроса (каналы серверные, без namespace плагина):
 
 ```python
-from lumonarpc import Lumona
+import json
+import uuid
 
-client = Lumona("LumonaStats", url=REDIS_URL, servername="velocity")
+import redis
+
+r = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+reply_to = f"site:reply:{uuid.uuid4()}"
+pubsub = r.pubsub()
+pubsub.subscribe(reply_to)
+r.publish("velocity:request/stats/online", json.dumps({
+    "id": str(uuid.uuid4()),
+    "reply_to": reply_to,
+    "payload": "{}",
+}))
 ```
 
 ## Команды и права

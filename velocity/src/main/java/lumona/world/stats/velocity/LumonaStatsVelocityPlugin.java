@@ -69,10 +69,10 @@ public final class LumonaStatsVelocityPlugin extends LumonaEngine<LumonaStatsVel
     }
 
     /**
-     * Пространство имён общих таблиц PostgreSQL и RPC-каналов остаётся
+     * Пространство имён общих таблиц PostgreSQL и ключей остаётся
      * {@code lumonastats} — тем же, что у Paper-плагина {@code LumonaStats},
-     * чтобы оба модуля работали с таблицами {@code lumonastats_*} и сайт
-     * обращался к каналам {@code velocity:lumonastats:request/*}.
+     * чтобы оба модуля работали с таблицами {@code lumonastats_*}. RPC-эндпоинты
+     * при этом серверные, без имени плагина: {@code velocity:request/stats/...}.
      *
      * @return фиксированный namespace {@code lumonastats}
      */
@@ -94,7 +94,7 @@ public final class LumonaStatsVelocityPlugin extends LumonaEngine<LumonaStatsVel
         sessionService = new SessionService(
             repository,
             config,
-            SessionEventPublisher.forModule(this, logger()),
+            SessionEventPublisher.forModule(this, logger(), task -> tasks().runAsync(task)),
             logger(),
             System::currentTimeMillis);
         statsService = new StatsService(repository, sessionService, config, System::currentTimeMillis, logger());

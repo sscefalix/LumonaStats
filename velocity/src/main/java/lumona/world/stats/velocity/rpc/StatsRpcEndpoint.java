@@ -7,15 +7,18 @@ import lumona.world.enginevelocity.api.storage.RedisStorage;
 import lumona.world.enginevelocity.api.storage.RedisSubscription;
 import lumona.world.enginevelocity.api.storage.StorageManager;
 import lumona.world.stats.velocity.LumonaStatsVelocityPlugin;
+import lumona.world.stats.velocity.util.ChannelUtil;
 import lumona.world.stats.velocity.util.ThrowableUtil;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * RPC-эндпоинты LumonaStats в Redis: online, статистика игрока, лидерборд,
- * синхронизация. Пересоздаёт подписки при {@link #reload()} (старт и
- * {@code /enginevelocity reload}) и закрывает их в {@link #close()}.
+ * RPC-эндпоинты LumonaStatsVelocity в Redis: online, статистика игрока,
+ * лидерборд, синхронизация. Каналы серверные, без namespace плагина:
+ * {@code <servername>:request/stats/...}. Пересоздаёт подписки при
+ * {@link #reload()} (старт и {@code /enginevelocity reload}) и закрывает их в
+ * {@link #close()}.
  */
 public final class StatsRpcEndpoint implements Reloadable {
 
@@ -35,9 +38,10 @@ public final class StatsRpcEndpoint implements Reloadable {
     @Override
     public void reload() {
         close();
+        final StorageManager storage;
         final RedisStorage redis;
         try {
-            final StorageManager storage = Lumona.require().storage();
+            storage = Lumona.require().storage();
             redis = storage.redis(plugin);
         } catch (final RuntimeException error) {
             plugin.logger().warn("Не удалось получить Redis-хранилище для RPC LumonaStats: {}",
@@ -48,12 +52,22 @@ public final class StatsRpcEndpoint implements Reloadable {
             plugin.logger().warn("Redis недоступен — RPC-эндпоинты LumonaStats не зарегистрированы.");
             return;
         }
+        final String serverPrefix = storage.redisServerPrefix();
+        final String onlineChannel = channel(serverPrefix, OnlineRequest.class);
+        final String playerChannel = channel(serverPrefix, PlayerStatsRequest.class);
+        final String leaderboardChannel = channel(serverPrefix, LeaderboardRequest.class);
+        final String syncChannel = channel(serverPrefix, StatsSyncRequest.class);
         final List<RedisSubscription> created = new ArrayList<>(4);
         try {
-            created.add(redis.serveAsync(OnlineRequest.class, OnlineResponse.class, handler::handleOnline));
-            created.add(redis.serveAsync(PlayerStatsRequest.class, PlayerStatsResponse.class, handler::handlePlayer));
-            created.add(redis.serveAsync(LeaderboardRequest.class, LeaderboardResponse.class, handler::handleLeaderboard));
-            created.add(redis.serveAsync(StatsSyncRequest.class, StatsSyncResponse.class, handler::handleSync));
+            created.add(redis.serveAbsoluteAsync(
+                onlineChannel, OnlineRequest.class, OnlineResponse.class, handler::handleOnline));
+            created.add(redis.serveAbsoluteAsync(
+                playerChannel, PlayerStatsRequest.class, PlayerStatsResponse.class, handler::handlePlayer));
+            created.add(redis.serveAbsoluteAsync(
+                leaderboardChannel, LeaderboardRequest.class, LeaderboardResponse.class,
+                handler::handleLeaderboard));
+            created.add(redis.serveAbsoluteAsync(
+                syncChannel, StatsSyncRequest.class, StatsSyncResponse.class, handler::handleSync));
         } catch (final RuntimeException error) {
             closeSubscriptions(created);
             plugin.logger().warn("Не удалось зарегистрировать RPC-эндпоинты LumonaStats: {}",
@@ -62,11 +76,11 @@ public final class StatsRpcEndpoint implements Reloadable {
         }
         active = List.copyOf(created);
         plugin.logger().info("RPC-эндпоинты LumonaStats зарегистрированы: {}",
-            String.join(", ", List.of(
-                redis.key(RedisMessage.channelOf(OnlineRequest.class)),
-                redis.key(RedisMessage.channelOf(PlayerStatsRequest.class)),
-                redis.key(RedisMessage.channelOf(LeaderboardRequest.class)),
-                redis.key(RedisMessage.channelOf(StatsSyncRequest.class)))));
+            String.join(", ", List.of(onlineChannel, playerChannel, leaderboardChannel, syncChannel)));
+    }
+
+    private static String channel(final String serverPrefix, final Class<? extends RedisMessage> type) {
+        return ChannelUtil.endpoint(serverPrefix, RedisMessage.channelOf(type));
     }
 
     /**
@@ -90,7 +104,8 @@ public final class StatsRpcEndpoint implements Reloadable {
             try {
                 subscription.close();
             } catch (final RuntimeException error) {
-                plugin.logger().warn("Не удалось закрыть RPC-подписку LumonaStats: {}", ThrowableUtil.message(error));
+                plugin.logger().warn("Не удалось закрыть RPC-подписку LumonaStats: {}",
+                    ThrowableUtil.message(error));
             }
         }
     }

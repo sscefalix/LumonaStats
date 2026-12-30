@@ -6,6 +6,6 @@ import lumona.world.enginevelocity.api.integration.RedisRequest;
 /**
  * RPC-запрос текущего онлайна прокси.
  */
-@RedisChannel("request/online")
+@RedisChannel("request/stats/online")
 public record OnlineRequest() implements RedisRequest {
 }
